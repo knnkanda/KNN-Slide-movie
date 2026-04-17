@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KNN スライドショー動画メーカー</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;900&display=swap');
+
+        :root {
+            --pk1: #f0397a;   /* ビビッドピンク */
+            --pk2: #ff7eb3;   /* ミディアムピンク */
+            --pk3: #c2185b;   /* ディープピンク（テキスト用） */
+            --pk4: #fce4ec;   /* 超薄ピンク */
+            --bg:  #fff5f9;   /* 明るいパステルピンク背景 */
+            --bg2: #ffffff;   /* カード背景（白） */
+            --bg3: #fce4ec;   /* サブ背景 */
+            --txt: #3d1a2e;   /* メインテキスト（濃い茶紫） */
+            --sub: #9e6a82;   /* サブテキスト */
+            --line: rgba(240,57,122,0.15);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg);
+            background-image:
+                radial-gradient(ellipse 70% 40% at 10% 0%,   rgba(255,182,215,0.55) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 35% at 90% 100%, rgba(255,200,225,0.4)  0%, transparent 60%),
+                radial-gradient(ellipse 50% 30% at 50% 50%,  rgba(255,240,248,0.3)  0%, transparent 70%);
+            min-height: 100vh;
+            color: var(--txt);
+            padding: 0 20px 40px;
+        }
+
+        /* ===== ヘッダー ===== */
+        .site-header {
+            max-width: 960px; margin: 0 auto;
+            padding: 36px 0 28px;
+            display: flex; flex-direction: column; align-items: center;
+            border-bottom: 1px solid var(--line);
+        }
+        .knn-logo {
+            display: flex; align-items: center; gap: 14px; margin-bottom: 18px;
+        }
+        .knn-mark {
+            background: linear-gradient(135deg, var(--pk1), var(--pk2));
+            color: #fff; font-weight: 900; font-size: 1.5em;
+            letter-spacing: 2px;
+            padding: 8px 16px; border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(240,57,122,0.3);
+        }
+        .knn-title {
+            font-size: 1.9em; font-weight: 900; color: var(--txt);
+            letter-spacing: -0.5px; line-height: 1.2;
+        }
+        .knn-title span {
+            background: linear-gradient(135deg, var(--pk1), var(--pk2));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .knn-sub {
+            color: var(--sub); font-size: 0.92em; text-align: center; line-height: 1.7;
+        }
+        .badge-row {
+            display: flex; gap: 8px; justify-content: center;
+            flex-wrap: wrap; margin-top: 16px;
+        }
+        .badge {
+            background: rgba(240,57,122,0.08);
+            border: 1px solid rgba(240,57,122,0.25);
+            border-radius: 20px; padding: 4px 13px;
+            font-size: 0.78em; color: var(--pk3);
+        }
+        .badge.green {
+            background: rgba(0,160,90,0.08);
+            border-color: rgba(0,160,90,0.3); color: #067a4a;
+        }
+
+        /* ===== レイアウト ===== */
+        .container { max-width: 960px; margin: 0 auto; padding-top: 28px; }
+
+        /* ===== カード ===== */
+        .card {
+            background: var(--bg2);
+            border: 1px solid var(--line);
+            border-radius: 20px;
+            padding: 28px 30px;
+            margin-bottom: 20px;
+            position: relative;
+            overflow: hidden;
+            transition: border-color 0.3s;
+        }
+        .card::before {
+            content: '';
+            position: absolute; top: 0; left: 0; right: 0; height: 3px;
+            background: linear-gradient(90deg, var(--pk1), var(--pk2), transparent);
+        }
+        .card { box-shadow: 0 4px 20px rgba(240,57,122,0.07); }
+        .card:hover { border-color: rgba(240,57,122,0.3); box-shadow: 0 8px 28px rgba(240,57,122,0.12); }
+
+        .card-header { display: flex; align-items: center; margin-bottom: 22px; }
+        .step-badge {
+            width: 36px; height: 36px;
+            background: linear-gradient(135deg, var(--pk1), var(--pk2));
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 900; font-size: 1em; margin-right: 14px; flex-shrink: 0;
+            box-shadow: 0 4px 14px rgba(240,57,122,0.35);
+            color: #fff;
+        }
+        .card-title { font-size: 1.15em; font-weight: 700; color: var(--txt); }
+        .card-sub { font-size: 0.8em; color: var(--sub); margin-top: 3px; }
+
+        /* ===== ドロップゾーン ===== */
+        .drop-zone {
+            border: 2px dashed rgba(240,57,122,0.3);
+            border-radius: 14px;
+            padding: 36px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.25s;
+            position: relative;
+            background: rgba(240,57,122,0.03);
+        }
+        .drop-zone:hover, .drop-zone.over {
+            border-color: var(--pk1);
+            background: rgba(240,57,122,0.07);
+        }
+        .drop-zone .dz-icon { font-size: 2.6em; margin-bottom: 10px; }
+        .drop-zone .dz-main { color: var(--txt); font-size: 0.92em; font-weight: 600; }
+        .drop-zone .dz-sub  { color: var(--sub); font-size: 0.79em; margin-top: 6px; }
+        .drop-zone input[type="file"] {
+            position: absolute; inset: 0; opacity: 0; cursor: pointer;
+        }
+
+        /* ===== タブ ===== */
+        .tab-row { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+        .tab-btn {
+            padding: 8px 18px; border-radius: 30px;
+            font-size: 0.84em; font-weight: 700;
+            border: 1px solid rgba(240,57,122,0.25);
+            background: #fff;
+            color: var(--sub); cursor: pointer; transition: all 0.2s;
+            font-family: inherit;
+        }
+        .tab-btn.active {
+            background: linear-gradient(135deg, var(--pk1), var(--pk2));
+            border-color: transparent; color: #fff;
+            box-shadow: 0 4px 14px rgba(240,57,122,0.35);
+        }
+        .tab-btn:hover:not(.active) {
+            background: var(--pk4); color: var(--pk3);
+        }
+
+        /* ===== 音声情報 ===== */
+        .audio-panel {
+            margin-top: 18px; padding: 16px 18px;
+            background: var(--pk4);
+            border: 1px solid rgba(240,57,122,0.2);
+            border-radius: 12px; display: none;
+        }
+        .audio-panel.show { display: block; }
+        .audio-name { font-weight: 700; color: var(--txt); margin-bottom: 4px; }
+        .audio-dur  { color: var(--pk3); font-size: 0.87em; }
+        audio { width: 100%; margin-top: 12px; border-radius: 8px;
+            accent-color: var(--pk1); }
+
+        /* ===== PDF情報 ===== */
+        .pdf-info {
+            display: none; margin-top: 14px; padding: 12px 16px;
+            background: rgba(255,80,120,0.1);
+            border: 1px solid rgba(255,80,120,0.25); border-radius: 12px;
+        }
+        .pdf-info.show { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .pdf-icon { font-size: 2em; }
+        .pdf-detail { flex: 1; }
+        .pdf-name  { font-weight: 700; color: var(--txt); font-size: 0.92em; }
+        .pdf-pages { color: var(--pk3); font-size: 0.82em; margin-top: 3px; }
+        .pdf-clear {
+            background: #fff; border: 1px solid rgba(240,57,122,0.35);
+            color: var(--pk3); border-radius: 8px; padding: 5px 12px;
+            cursor: pointer; font-size: 0.8em; font-family: inherit;
+            transition: background 0.2s;
+        }
+        .pdf-clear:hover { background: var(--pk4); }
+
+        /* ===== PPTX ガイド ===== */
+        .pptx-guide {
+            margin-top: 14px; padding: 18px 20px;
+            background: #fffbeb;
+            border: 1px solid rgba(202,138,4,0.3); border-radius: 14px;
+            display: none;
+        }
+        .pptx-guide.show { display: block; }
+        .pptx-guide h4 { color: #92400e; margin-bottom: 12px; font-size: 0.95em; }
+        .pptx-guide ol { padding-left: 20px; color: #5c3d11; font-size: 0.87em; line-height: 2; }
+        .pptx-guide .tip {
+            margin-top: 12px; padding: 10px 14px;
+            background: rgba(202,138,4,0.08); border-radius: 9px;
+            color: #92400e; font-size: 0.82em; line-height: 1.6;
+        }
+
+        /* ===== PDF変換進捗 ===== */
+        .pdf-render-bar { display: none; margin-top: 14px; }
+        .pdf-render-bar.show { display: block; }
+        .prb-label { font-size: 0.83em; color: var(--sub); margin-bottom: 6px; }
+        .prb-track { background: rgba(240,57,122,0.12); border-radius: 6px; height: 8px; overflow: hidden; }
+        .prb-fill  {
+            height: 100%;
+            background: linear-gradient(90deg, var(--pk1), var(--pk2));
+            border-radius: 6px; width: 0%; transition: width 0.3s;
+        }
+
+        /* ===== 画像グリッド ===== */
+        .img-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 10px; margin-top: 18px;
+        }
+        .img-cell {
+            position: relative; aspect-ratio: 16/9;
+            border-radius: 10px; overflow: hidden;
+            background: var(--pk4);
+            border: 2px solid transparent;
+            cursor: grab; transition: border-color 0.2s, opacity 0.2s;
+            box-shadow: 0 2px 8px rgba(240,57,122,0.1);
+        }
+        .img-cell:hover { border-color: rgba(240,57,122,0.5); }
+        .img-cell.dragging { opacity: 0.4; cursor: grabbing; }
+        .img-cell.drag-over { border-color: var(--pk1); }
+        .img-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .img-num {
+            position: absolute; top: 5px; left: 5px;
+            background: rgba(255,255,255,0.85); color: var(--txt);
+            border-radius: 5px; padding: 1px 6px; font-size: 0.72em; font-weight: 700;
+        }
+        .img-type-badge {
+            position: absolute; top: 5px; right: 5px;
+            background: linear-gradient(135deg, var(--pk1), var(--pk2));
+            color: #fff; border-radius: 4px; padding: 1px 6px;
+            font-size: 0.67em; font-weight: 700; display: none;
+        }
+        .img-cell.from-pdf .img-type-badge { display: block; }
+        .img-del {
+            position: absolute; bottom: 5px; right: 5px;
+            background: rgba(255,255,255,0.9); color: var(--pk1);
+            border: 1px solid rgba(240,57,122,0.3);
+            border-radius: 50%; width: 20px; height: 20px;
+            font-size: 13px; cursor: pointer; display: none;
+            align-items: center; justify-content: center; line-height: 1;
+            transition: all 0.2s;
+        }
+        .img-cell:hover .img-del { display: flex; }
+        .img-del:hover { background: var(--pk1); color: #fff; border-color: transparent; }
+        .img-dur {
+            position: absolute; bottom: 0; left: 0; right: 0;
+            background: rgba(255,255,255,0.82); color: var(--pk3);
+            text-align: center; font-size: 0.72em; padding: 2px 4px; font-weight: 600;
+        }
+
+        /* ===== サマリー ===== */
+        .summary {
+            display: flex; gap: 20px; flex-wrap: wrap;
+            margin-top: 18px; padding: 16px 20px;
+            background: var(--pk4);
+            border: 1px solid var(--line); border-radius: 12px;
+        }
+        .summary-item { display: flex; flex-direction: column; }
+        .s-label { font-size: 0.76em; color: var(--sub); margin-bottom: 3px; }
+        .s-val   { font-size: 1.05em; font-weight: 700; color: var(--txt); }
+
+        /* ===== 作成ボタン ===== */
+        .create-btn {
+            width: 100%; padding: 18px;
+            background: linear-gradient(135deg, var(--pk1) 0%, #e91e8c 50%, var(--pk2) 100%);
+            background-size: 200% auto;
+            border: none; border-radius: 14px;
+            color: #fff; font-size: 1.15em; font-weight: 900;
+            cursor: pointer; transition: all 0.35s; margin-top: 10px;
+            letter-spacing: 0.5px; font-family: inherit;
+            box-shadow: 0 6px 24px rgba(240,57,122,0.35);
+        }
+        .create-btn:hover:not(:disabled) {
+            background-position: right center;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 32px rgba(240,57,122,0.5);
+        }
+        .create-btn:disabled {
+            opacity: 0.4; cursor: not-allowed;
+            transform: none; box-shadow: none;
+        }
+
+        /* ===== プログレス ===== */
+        .progress-area { margin-top: 22px; display: none; }
+        .progress-area.show { display: block; }
+        .prog-label { font-size: 0.87em; color: var(--sub); margin-bottom: 8px; }
+        .prog-track {
+            background: rgba(240,57,122,0.12);
+            border-radius: 10px; height: 12px; overflow: hidden;
+        }
+        .prog-bar {
+            height: 100%;
+            background: linear-gradient(90deg, var(--pk1), var(--pk2), #ff9dce);
+            background-size: 200% auto;
+            border-radius: 10px; width: 0%;
+            transition: width 0.4s ease;
+            animation: shimmer 2s linear infinite;
+        }
+        @keyframes shimmer { to { background-position: 200% center; } }
+        .log-box {
+            margin-top: 10px; padding: 10px 12px;
+            background: #fff3f8; border: 1px solid rgba(240,57,122,0.15);
+            border-radius: 8px;
+            font-family: monospace; font-size: 0.77em; color: var(--pk3);
+            max-height: 90px; overflow-y: auto; display: none;
+        }
+        .log-box.show { display: block; }
+
+        /* ===== ダウンロード ===== */
+        .dl-area { margin-top: 24px; text-align: center; display: none; }
+        .dl-area.show { display: block; }
+        .dl-area .success-msg {
+            color: #087a4a; font-size: 1.05em; font-weight: 700; margin-bottom: 16px;
+        }
+        .dl-btn {
+            display: inline-flex; align-items: center; gap: 10px;
+            padding: 16px 40px;
+            background: linear-gradient(135deg, #00c98d, #00e6a0);
+            border: none; border-radius: 14px;
+            color: #fff; font-size: 1.1em; font-weight: 900;
+            cursor: pointer; text-decoration: none;
+            transition: all 0.25s; font-family: inherit;
+            box-shadow: 0 6px 22px rgba(0,200,140,0.4);
+        }
+        .dl-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(0,200,140,0.5);
+        }
+
+        /* ===== エラー ===== */
+        .err-msg {
+            margin-top: 12px; padding: 12px 16px;
+            background: #fff5f5;
+            border: 1px solid rgba(220,50,50,0.25);
+            border-radius: 10px; color: #b91c1c;
+            display: none; font-size: 0.88em;
+        }
+        .err-msg.show { display: block; }
+
+        /* ===== ローディング ===== */
+        .overlay {
+            position: fixed; inset: 0;
+            background: rgba(255,240,248,0.94);
+            display: none; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 999;
+        }
+        .overlay.show { display: flex; }
+        .spinner {
+            width: 60px; height: 60px;
+            border: 4px solid rgba(240,57,122,0.2);
+            border-top-color: var(--pk1);
+            border-radius: 50%;
+            animation: spin 0.85s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .ov-text { margin-top: 20px; color: var(--pk3); font-size: 0.95em; text-align: center; padding: 0 24px; line-height: 1.8; }
+
+        /* ===== フッター ===== */
+        footer {
+            text-align: center; padding: 30px 0 20px;
+            color: var(--sub); font-size: 0.84em; border-top: 1px solid var(--line);
+            margin-top: 10px;
+        }
+        footer a { color: var(--pk1); text-decoration: none; }
+        footer a:hover { color: var(--pk3); }
+
+        /* ===== レスポンシブ ===== */
+        @media (max-width: 640px) {
+            .knn-title { font-size: 1.4em; }
+            .knn-mark  { font-size: 1.1em; }
+            .card { padding: 18px; }
+            .img-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ローディング オーバーレイ -->
+<div class="overlay" id="overlay">
+    <div class="spinner"></div>
+    <div class="ov-text" id="ovText">KNN 動画メーカーを起動中...<br>FFmpegエンジンを読み込んでいます<br>（初回は30〜60秒かかります）</div>
+</div>
+
+<!-- ===== サイトヘッダー ===== -->
+<header class="site-header">
+    <div class="knn-logo">
+        <div class="knn-mark">KNN</div>
+        <div class="knn-title"><span>スライドショー</span>動画メーカー</div>
+    </div>
+    <p class="knn-sub">
+        音声ファイル ＋ 画像 / PDF / PowerPoint → MP4動画を自動生成<br>
+        すべてブラウザ内で処理。ファイルはサーバーに送信されません。
+    </p>
+    <div class="badge-row">
+        <span class="badge">🖼️ JPG / PNG</span>
+        <span class="badge">📄 PDF 全ページ対応</span>
+        <span class="badge">📊 PowerPoint ガイド付き</span>
+        <span class="badge green">🔒 プライバシー完全保護</span>
+    </div>
+</header>
+
+<div class="container">
+
+    <!-- ===================== STEP 1: 音声 ===================== -->
+    <div class="card">
+        <div class="card-header">
+            <div class="step-badge">1</div>
+            <div>
+                <div class="card-title">🎵 音声ファイルをアップロード</div>
+                <div class="card-sub">.m4a / .mp3 / .wav / .aac 対応</div>
+            </div>
+        </div>
+        <div class="drop-zone" id="audioDZ">
+            <div class="dz-icon">🎵</div>
+            <div class="dz-main">ここに音声ファイルをドロップ</div>
+            <div class="dz-sub">またはクリックしてファイルを選択</div>
+            <input type="file" id="audioInput" accept=".m4a,.mp3,.wav,.aac,.ogg">
+        </div>
+        <div class="audio-panel" id="audioPanel">
+            <div class="audio-name" id="audioName"></div>
+            <div class="audio-dur"  id="audioDurText"></div>
+            <audio id="audioPlayer" controls></audio>
+        </div>
+    </div>
+
+    <!-- ===================== STEP 2: コンテンツ ===================== -->
+    <div class="card">
+        <div class="card-header">
+            <div class="step-badge">2</div>
+            <div>
+                <div class="card-title">📂 スライドコンテンツをアップロード</div>
+                <div class="card-sub">画像・PDF・PowerPointから選択してください</div>
+            </div>
+        </div>
+
+        <div class="tab-row">
+            <button class="tab-btn active" data-tab="img"  onclick="switchTab('img')">🖼️ 画像（JPG/PNG）</button>
+            <button class="tab-btn"        data-tab="pdf"  onclick="switchTab('pdf')">📄 PDF</button>
+            <button class="tab-btn"        data-tab="pptx" onclick="switchTab('pptx')">📊 PowerPoint（PPTX）</button>
+        </div>
+
+        <!-- 画像タブ -->
+        <div id="tabImg">
+            <div class="drop-zone" id="imgDZ">
+                <div class="dz-icon">🖼️</div>
+                <div class="dz-main">ここに画像をドロップ（複数まとめて可）</div>
+                <div class="dz-sub">またはクリックして選択 ／ ドラッグで順番変更</div>
+                <input type="file" id="imgInput" accept=".jpg,.jpeg,.png,.gif,.webp" multiple>
+            </div>
+        </div>
+
+        <!-- PDFタブ -->
+        <div id="tabPdf" style="display:none">
+            <div class="drop-zone" id="pdfDZ">
+                <div class="dz-icon">📄</div>
+                <div class="dz-main">PDFをドロップ（全ページが自動的に画像変換されます）</div>
+                <div class="dz-sub">またはクリックしてファイルを選択</div>
+                <input type="file" id="pdfInput" accept=".pdf">
+            </div>
+            <div class="pdf-info" id="pdfInfo">
+                <div class="pdf-icon">📄</div>
+                <div class="pdf-detail">
+                    <div class="pdf-name"  id="pdfName"></div>
+                    <div class="pdf-pages" id="pdfPages"></div>
+                </div>
+                <button class="pdf-clear" onclick="clearPdf()">✕ 削除</button>
+            </div>
+            <div class="pdf-render-bar" id="pdfRenderBar">
+                <div class="prb-label" id="prbLabel">PDFページを画像に変換中...</div>
+                <div class="prb-track"><div class="prb-fill" id="prbFill"></div></div>
+            </div>
+        </div>
+
+        <!-- PPTXタブ -->
+        <div id="tabPptx" style="display:none">
+            <div class="pptx-guide show">
+                <h4>📊 PowerPoint（.pptx）を動画にする手順</h4>
+                <ol>
+                    <li>PowerPoint でファイルを開く</li>
+                    <li>「ファイル」→「名前を付けて保存」を選択</li>
+                    <li>ファイル形式を <strong>「PDF」</strong> に変更して保存</li>
+                    <li>左の「📄 PDF」タブに切り替えて、保存したPDFをアップロード</li>
+                </ol>
+                <div class="tip">
+                    💡 <strong>なぜ直接対応できないの？</strong><br>
+                    PowerPointのスライドはXML形式で保存されており、ブラウザだけでは正確に
+                    画像化するのが困難です。いったんPDF保存することで、すべてのフォント・
+                    レイアウトが完全に保持されます。
+                </div>
+            </div>
+        </div>
+
+        <!-- 共通：グリッド & サマリー -->
+        <div class="img-grid" id="imgGrid"></div>
+        <div class="summary" id="summary" style="display:none">
+            <div class="summary-item">
+                <span class="s-label">📋 総フレーム数</span>
+                <span class="s-val" id="sImgCount">0</span>
+            </div>
+            <div class="summary-item">
+                <span class="s-label">🎵 音声の長さ</span>
+                <span class="s-val" id="sAudioDur">--</span>
+            </div>
+            <div class="summary-item">
+                <span class="s-label">⏱️ 1フレームあたり</span>
+                <span class="s-val" id="sPerImg">--</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== STEP 3: 作成 ===================== -->
+    <div class="card">
+        <div class="card-header">
+            <div class="step-badge">3</div>
+            <div class="card-title">🎬 動画を作成してダウンロード</div>
+        </div>
+
+        <div class="err-msg" id="errMsg"></div>
+
+        <button class="create-btn" id="createBtn" disabled>
+            ▶&nbsp;&nbsp;KNN 動画を作成する
+        </button>
+
+        <div class="progress-area" id="progArea">
+            <div class="prog-label" id="progLabel">処理中...</div>
+            <div class="prog-track"><div class="prog-bar" id="progBar"></div></div>
+            <div class="log-box" id="logBox"></div>
+        </div>
+
+        <div class="dl-area" id="dlArea">
+            <div class="success-msg">✅ KNN 動画の作成が完了しました！</div>
+            <a class="dl-btn" id="dlBtn" download="KNN_slideshow.mp4">⬇️ 動画をダウンロード</a>
+        </div>
+    </div>
+
+</div><!-- /container -->
+
+<footer>
+    <p>🔒 すべての処理はブラウザ内で完結。ファイルはサーバーに送信されません。</p>
+    <p style="margin-top:6px">
+        <strong style="color:var(--pk1)">KNN</strong> スライドショー動画メーカー ／
+        Powered by <a href="https://ffmpegwasm.netlify.app/" target="_blank">FFmpeg.wasm</a> &
+        <a href="https://mozilla.github.io/pdf.js/" target="_blank">PDF.js</a>
+    </p>
+</footer>
+
+<!-- ライブラリ -->
+<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<script>
+// ============================================================
+//  Service Worker 登録
+// ============================================================
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js')
+        .then(reg => {
+            if (!self.crossOriginIsolated) {
+                if (reg.installing) {
+                    reg.installing.addEventListener('statechange', e => {
+                        if (e.target.state === 'activated') location.reload();
+                    });
+                } else if (!sessionStorage.getItem('sw_ready')) {
+                    sessionStorage.setItem('sw_ready', '1');
+                    location.reload();
+                }
+            }
+        })
+        .catch(err => console.warn('SW登録エラー:', err));
+}
+
+// ============================================================
+//  PDF.js 設定
+// ============================================================
+const pdfjsLib = window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ============================================================
+//  アプリ状態
+// ============================================================
+const { createFFmpeg, fetchFile } = FFmpeg;
+let audioFile   = null;
+let audioDur    = 0;
+let imageFiles  = [];   // { file: File, fromPdf: bool }[]
+let ffmpeg      = null;
+let ffmpegReady = false;
+let currentTab  = 'img';
+
+// ============================================================
+//  DOM ショートカット
+// ============================================================
+const $ = id => document.getElementById(id);
+const overlay    = $('overlay');
+const ovText     = $('ovText');
+const audioDZ    = $('audioDZ');
+const audioIn    = $('audioInput');
+const audioPanel = $('audioPanel');
+const audioName  = $('audioName');
+const audioDurT  = $('audioDurText');
+const audioPlay  = $('audioPlayer');
+const imgDZ      = $('imgDZ');
+const imgIn      = $('imgInput');
+const pdfDZ      = $('pdfDZ');
+const pdfIn      = $('pdfInput');
+const pdfInfo    = $('pdfInfo');
+const pdfNameEl  = $('pdfName');
+const pdfPagesEl = $('pdfPages');
+const pdfRBar    = $('pdfRenderBar');
+const prbLabel   = $('prbLabel');
+const prbFill    = $('prbFill');
+const imgGrid    = $('imgGrid');
+const summary    = $('summary');
+const sImgCount  = $('sImgCount');
+const sAudioDur  = $('sAudioDur');
+const sPerImg    = $('sPerImg');
+const createBtn  = $('createBtn');
+const progArea   = $('progArea');
+const progBar    = $('progBar');
+const progLabel  = $('progLabel');
+const logBox     = $('logBox');
+const dlArea     = $('dlArea');
+const dlBtn      = $('dlBtn');
+const errMsg     = $('errMsg');
+
+// ============================================================
+//  タブ切り替え
+// ============================================================
+function switchTab(tab) {
+    currentTab = tab;
+    ['Img','Pdf','Pptx'].forEach(t => {
+        $('tab'+t).style.display = (tab === t.toLowerCase()) ? '' : 'none';
+    });
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+}
+
+// ============================================================
+//  ユーティリティ
+// ============================================================
+function fmtSec(s) {
+    const m  = Math.floor(s / 60);
+    const ss = (s % 60).toFixed(1);
+    return m > 0 ? `${m}分 ${ss}秒` : `${ss}秒`;
+}
+function showErr(msg) {
+    errMsg.textContent = msg;
+    errMsg.classList.add('show');
+    setTimeout(() => errMsg.classList.remove('show'), 8000);
+}
+function updateSummary() {
+    const n = imageFiles.length;
+    if (n > 0) {
+        summary.style.display = 'flex';
+        sImgCount.textContent = `${n} フレーム`;
+        if (audioDur > 0) {
+            sAudioDur.textContent = fmtSec(audioDur);
+            sPerImg.textContent   = `${(audioDur / n).toFixed(2)} 秒`;
+            document.querySelectorAll('.img-dur').forEach(el => {
+                el.textContent = `${(audioDur / n).toFixed(1)}秒`;
+            });
+        } else {
+            sAudioDur.textContent = '音声未設定';
+            sPerImg.textContent   = '--';
+        }
+    } else {
+        summary.style.display = 'none';
+    }
+    createBtn.disabled = !(audioFile && n > 0 && ffmpegReady);
+}
+
+// ============================================================
+//  STEP 1: 音声
+// ============================================================
+async function getAudioDuration(file) {
+    return new Promise((resolve, reject) => {
+        const ctx    = new (window.AudioContext || window.webkitAudioContext)();
+        const reader = new FileReader();
+        reader.onload = e =>
+            ctx.decodeAudioData(e.target.result, buf => resolve(buf.duration), reject);
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+    });
+}
+async function handleAudio(file) {
+    audioFile = file;
+    audioName.textContent = `📄 ${file.name}`;
+    try {
+        audioDur = await getAudioDuration(file);
+        audioDurT.textContent = `再生時間：${fmtSec(audioDur)}`;
+    } catch {
+        audioDurT.textContent = '再生時間：取得できませんでした';
+        audioDur = 0;
+    }
+    audioPlay.src = URL.createObjectURL(file);
+    audioPanel.classList.add('show');
+    updateSummary();
+}
+audioDZ.addEventListener('click', () => audioIn.click());
+audioDZ.addEventListener('dragover', e => { e.preventDefault(); audioDZ.classList.add('over'); });
+audioDZ.addEventListener('dragleave', () => audioDZ.classList.remove('over'));
+audioDZ.addEventListener('drop', e => {
+    e.preventDefault(); audioDZ.classList.remove('over');
+    if (e.dataTransfer.files[0]) handleAudio(e.dataTransfer.files[0]);
+});
+audioIn.addEventListener('change', e => { if (e.target.files[0]) handleAudio(e.target.files[0]); });
+
+// ============================================================
+//  STEP 2-A: 画像
+// ============================================================
+function renderGrid() {
+    imgGrid.innerHTML = '';
+    const perSec = (audioDur > 0 && imageFiles.length > 0)
+        ? (audioDur / imageFiles.length).toFixed(1) : null;
+
+    imageFiles.forEach((item, idx) => {
+        const cell = document.createElement('div');
+        cell.className = 'img-cell' + (item.fromPdf ? ' from-pdf' : '');
+        cell.draggable = true;
+        cell.dataset.idx = idx;
+
+        const img   = document.createElement('img');
+        img.src     = URL.createObjectURL(item.file);
+        const num   = document.createElement('div');
+        num.className = 'img-num';
+        num.textContent = idx + 1;
+        const badge = document.createElement('div');
+        badge.className = 'img-type-badge';
+        badge.textContent = 'PDF';
+        const del   = document.createElement('button');
+        del.className = 'img-del';
+        del.textContent = '×';
+        del.onclick = e => {
+            e.stopPropagation();
+            imageFiles.splice(idx, 1);
+            renderGrid(); updateSummary();
+        };
+        const dur   = document.createElement('div');
+        dur.className = 'img-dur';
+        dur.textContent = perSec ? `${perSec}秒` : '';
+
+        cell.append(img, num, badge, del, dur);
+        imgGrid.appendChild(cell);
+    });
+    attachDragHandlers();
+}
+
+let dragFrom = null;
+function attachDragHandlers() {
+    imgGrid.querySelectorAll('.img-cell').forEach(cell => {
+        cell.addEventListener('dragstart', () => {
+            dragFrom = parseInt(cell.dataset.idx);
+            cell.classList.add('dragging');
+        });
+        cell.addEventListener('dragend', () => {
+            cell.classList.remove('dragging');
+            imgGrid.querySelectorAll('.img-cell').forEach(c => c.classList.remove('drag-over'));
+        });
+        cell.addEventListener('dragover', e => {
+            e.preventDefault();
+            imgGrid.querySelectorAll('.img-cell').forEach(c => c.classList.remove('drag-over'));
+            cell.classList.add('drag-over');
+        });
+        cell.addEventListener('drop', e => {
+            e.preventDefault();
+            const to = parseInt(cell.dataset.idx);
+            if (dragFrom !== null && dragFrom !== to) {
+                const [moved] = imageFiles.splice(dragFrom, 1);
+                imageFiles.splice(to, 0, moved);
+                dragFrom = null;
+                renderGrid(); updateSummary();
+            }
+        });
+    });
+}
+
+function addImages(files) {
+    const valid = Array.from(files).filter(f => f.type.startsWith('image/'));
+    if (!valid.length) { showErr('画像ファイルが見つかりません（JPG/PNGを選んでください）'); return; }
+    imageFiles = imageFiles.concat(valid.map(f => ({ file: f, fromPdf: false })));
+    renderGrid(); updateSummary();
+}
+imgDZ.addEventListener('click', () => imgIn.click());
+imgDZ.addEventListener('dragover', e => { e.preventDefault(); imgDZ.classList.add('over'); });
+imgDZ.addEventListener('dragleave', () => imgDZ.classList.remove('over'));
+imgDZ.addEventListener('drop', e => {
+    e.preventDefault(); imgDZ.classList.remove('over');
+    addImages(e.dataTransfer.files);
+});
+imgIn.addEventListener('change', e => { addImages(e.target.files); imgIn.value = ''; });
+
+// ============================================================
+//  STEP 2-B: PDF → 画像変換
+// ============================================================
+async function handlePdf(file) {
+    pdfNameEl.textContent  = file.name;
+    pdfPagesEl.textContent = 'ページ数を確認中...';
+    pdfInfo.classList.add('show');
+    pdfRBar.classList.add('show');
+    prbFill.style.width = '0%';
+    prbLabel.textContent = 'PDFを読み込み中...';
+    try {
+        const ab  = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+        const n   = pdf.numPages;
+        pdfPagesEl.textContent = `${n} ページ検出 → 各ページを画像に変換します`;
+
+        // 既存のPDF由来フレームをクリア
+        imageFiles = imageFiles.filter(it => !it.fromPdf);
+
+        const pdfPages = [];
+        for (let i = 1; i <= n; i++) {
+            prbLabel.textContent = `ページ ${i} / ${n} を変換中...`;
+            prbFill.style.width  = `${Math.round(i / n * 100)}%`;
+
+            const page     = await pdf.getPage(i);
+            const viewport = page.getViewport({ scale: 1.8 });
+            const canvas   = document.createElement('canvas');
+            canvas.width   = viewport.width;
+            canvas.height  = viewport.height;
+            await page.render({
+                canvasContext: canvas.getContext('2d'),
+                viewport, background: 'white'
+            }).promise;
+
+            const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.92));
+            const f    = new File([blob], `pdf_p${String(i).padStart(4,'0')}.jpg`, { type: 'image/jpeg' });
+            pdfPages.push({ file: f, fromPdf: true });
+        }
+        imageFiles = imageFiles.concat(pdfPages);
+        prbLabel.textContent = `✅ ${n} ページの変換完了！`;
+        pdfPagesEl.textContent = `${n} ページ → ${n} フレームの画像に変換済み`;
+        renderGrid(); updateSummary();
+    } catch (err) {
+        showErr(`PDF読み込みエラー：${err.message}`);
+        pdfInfo.classList.remove('show');
+        pdfRBar.classList.remove('show');
+    }
+}
+function clearPdf() {
+    imageFiles = imageFiles.filter(it => !it.fromPdf);
+    pdfInfo.classList.remove('show');
+    pdfRBar.classList.remove('show');
+    pdfIn.value = '';
+    renderGrid(); updateSummary();
+}
+pdfDZ.addEventListener('click', () => pdfIn.click());
+pdfDZ.addEventListener('dragover', e => { e.preventDefault(); pdfDZ.classList.add('over'); });
+pdfDZ.addEventListener('dragleave', () => pdfDZ.classList.remove('over'));
+pdfDZ.addEventListener('drop', e => {
+    e.preventDefault(); pdfDZ.classList.remove('over');
+    const f = e.dataTransfer.files[0];
+    if (f && f.type === 'application/pdf') handlePdf(f);
+    else showErr('PDFファイルのみ対応しています');
+});
+pdfIn.addEventListener('change', e => { if (e.target.files[0]) handlePdf(e.target.files[0]); });
+
+// ============================================================
+//  FFmpeg 初期化
+// ============================================================
+async function initFFmpeg() {
+    overlay.classList.add('show');
+    try {
+        ffmpeg = createFFmpeg({
+            log: true,
+            corePath: 'https://unpkg.com/@ffmpeg/core@0.11.0/dist/ffmpeg-core.js',
+            progress: ({ ratio }) => {
+                const pct = Math.min(99, Math.round(ratio * 100));
+                progBar.style.width  = `${25 + pct * 0.74}%`;
+                progLabel.textContent = `エンコード中... ${pct}%`;
+            }
+        });
+        ffmpeg.setLogger(({ message }) => {
+            logBox.classList.add('show');
+            logBox.textContent = message;
+            logBox.scrollTop   = logBox.scrollHeight;
+        });
+        await ffmpeg.load();
+        ffmpegReady = true;
+        overlay.classList.remove('show');
+        updateSummary();
+    } catch (err) {
+        overlay.classList.remove('show');
+        showErr(`FFmpegの読み込みに失敗しました：${err.message}`);
+    }
+}
+
+// ============================================================
+//  動画作成
+// ============================================================
+createBtn.addEventListener('click', async () => {
+    if (!audioFile || !imageFiles.length || !ffmpegReady) return;
+    createBtn.disabled = true;
+    dlArea.classList.remove('show');
+    progArea.classList.add('show');
+    logBox.classList.remove('show');
+    progBar.style.width  = '0%';
+    progLabel.textContent = 'ファイルを準備中...';
+
+    try {
+        // ① 音声
+        progLabel.textContent = '音声ファイルを読み込み中...';
+        const audioExt = (audioFile.name.split('.').pop() || 'mp3').toLowerCase();
+        const aName    = `audio.${audioExt}`;
+        ffmpeg.FS('writeFile', aName, await fetchFile(audioFile));
+        progBar.style.width = '8%';
+
+        // ② 画像フレーム
+        progLabel.textContent = '画像フレームを読み込み中...';
+        const imgNames = [];
+        for (let i = 0; i < imageFiles.length; i++) {
+            const ext  = (imageFiles[i].file.name.split('.').pop() || 'jpg').toLowerCase();
+            const name = `frm${String(i).padStart(5,'0')}.${ext}`;
+            ffmpeg.FS('writeFile', name, await fetchFile(imageFiles[i].file));
+            imgNames.push(name);
+            progBar.style.width = `${8 + Math.round((i + 1) / imageFiles.length * 17)}%`;
+        }
+
+        // ③ concat ファイル（1フレーム = 音声長さ ÷ 総フレーム数）
+        const perSec = audioDur / imageFiles.length;
+        let concat = '';
+        for (const name of imgNames)
+            concat += `file '${name}'\nduration ${perSec.toFixed(6)}\n`;
+        concat += `file '${imgNames[imgNames.length - 1]}'\n`;
+        ffmpeg.FS('writeFile', 'list.txt', concat);
+        progBar.style.width = '25%';
+
+        // ④ エンコード
+        progLabel.textContent = '動画をエンコード中... しばらくお待ちください';
+        await ffmpeg.run(
+            '-f', 'concat', '-safe', '0', '-i', 'list.txt',
+            '-i', aName,
+            '-vf', 'scale=1280:720:force_original_aspect_ratio=decrease,' +
+                   'pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1',
+            '-c:v', 'libx264', '-preset', 'fast', '-crf', '23',
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac', '-b:a', '192k',
+            '-shortest', '-y', 'out.mp4'
+        );
+
+        progBar.style.width  = '100%';
+        progLabel.textContent = '✅ 完了！';
+
+        // ⑤ ダウンロードリンク
+        const data = ffmpeg.FS('readFile', 'out.mp4');
+        const blob = new Blob([data.buffer], { type: 'video/mp4' });
+        dlBtn.href     = URL.createObjectURL(blob);
+        dlBtn.download = `KNN_slideshow_${Date.now()}.mp4`;
+        dlArea.classList.add('show');
+
+        // ⑥ クリーンアップ
+        try { ffmpeg.FS('unlink', aName); } catch {}
+        try { ffmpeg.FS('unlink', 'list.txt'); } catch {}
+        try { ffmpeg.FS('unlink', 'out.mp4'); } catch {}
+        imgNames.forEach(n => { try { ffmpeg.FS('unlink', n); } catch {} });
+
+    } catch (err) {
+        console.error(err);
+        showErr(`エラーが発生しました：${err.message}`);
+        progLabel.textContent = 'エラーが発生しました';
+    }
+    createBtn.disabled = false;
+});
+
+// 起動
+initFFmpeg();
+</script>
+</body>
+</html>
